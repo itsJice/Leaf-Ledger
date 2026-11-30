@@ -1526,6 +1526,29 @@ dialog .sxitem:focus-visible{outline:2px solid var(--brand);outline-offset:-2px}
 .stfwa input{width:16px;height:16px;margin:0;accent-color:#0f7b6c}
 .txtcopy{background:none!important;border:0!important;padding:3px 4px!important;color:var(--mut)!important;
   font-size:11.5px!important;text-decoration:underline}
+/* Send mass email (Comments #37): what to send, the week, a subject per language */
+.mailtop{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;margin:0 0 12px;padding:9px 10px;
+  background:var(--page);border-radius:9px}
+.mailtop .lbl{font-size:10px;letter-spacing:.05em;text-transform:uppercase;color:var(--faint);font-weight:700}
+.mailseg{display:inline-flex;border:1.5px solid var(--brand);border-radius:9px;overflow:hidden}
+#txtdlg .mailseg button{border:0;border-radius:0;padding:6px 12px;font-size:12.5px;font-weight:700;
+  background:#fff;color:var(--brand);min-height:36px}
+#txtdlg .mailseg button+button{border-left:1.5px solid var(--brand)}
+#txtdlg .mailseg button.on{background:var(--brand);color:#fff}
+.mailweek{display:flex;align-items:center;gap:8px;flex:1 1 100%}
+.mailweek span{flex:1 1 auto;text-align:center;font-size:13px}
+.mailweek small{display:block;font-size:11px;color:var(--faint)}
+#txtdlg .mailweek button{min-width:40px;min-height:36px;padding:0 10px;border-radius:9px;font-size:18px;line-height:1}
+.mailsubj{display:flex;align-items:center;gap:8px;margin:0 0 6px}
+.mailsubj span{font-size:12px;font-weight:700;color:var(--mut)}
+.mailsubj input{flex:1 1 auto;min-width:0;font-size:16px;padding:6px 10px;border:1.5px solid var(--line);
+  border-radius:9px;background:#fff}
+.mailsubj input:focus{border-color:var(--brand);outline:none}
+.mailcard .remprev b{font-weight:800}
+.mailwarn{margin-top:8px;padding:7px 10px;border-radius:8px;background:var(--warn-soft);color:var(--warn-ink);font-size:12px;line-height:1.45}
+button.txtsend{border:0;cursor:pointer;font-family:inherit}
+.pill.em{background:#e3eefc;color:#0a5bc4}
+.dsec .mailwk{margin-left:auto;flex:none;font-size:11.5px;font-weight:700}
 /* Text shift reminders */
 .remline{display:inline-flex;align-items:center;gap:6px;margin-left:auto;flex:none;white-space:nowrap}
 .remst{font-size:10.5px;font-weight:800;padding:2px 8px;border-radius:999px;background:var(--warn-soft);color:var(--warn-ink)}
@@ -4304,13 +4327,19 @@ const TEXT_LOG_MAX=5;
  *  are kept on their own count so a season of nightly reminders never pushes
  *  the last mass texts out. */
 const REMINDER_LOG_MAX=10;
+/** Send mass email (Comments #37) logs here too, tagged via:'email', on its
+ *  own count so a season of weekly schedule emails never pushes the last
+ *  mass texts out (or the other way round). */
+const EMAIL_LOG_MAX=5;
 function isReminderText(t){ return !!t && t.kind==='reminder'; }
-/** PURE. Newest first: the last TEXT_LOG_MAX mass texts and the last
- *  REMINDER_LOG_MAX reminders. */
+/** PURE. Is this logged entry an email (Send mass email) rather than a text? */
+function isEmailLog(t){ return !!t && t.via==='email'; }
+/** PURE. Newest first: the last TEXT_LOG_MAX mass texts, the last
+ *  REMINDER_LOG_MAX reminders and the last EMAIL_LOG_MAX emails. */
 function capTexts(list){
-  let n=0, r=0;
+  let n=0, r=0, e=0;
   return (list||[]).slice().sort((a,b)=>b.at.localeCompare(a.at))
-    .filter(t=>isReminderText(t) ? r++<REMINDER_LOG_MAX : n++<TEXT_LOG_MAX);
+    .filter(t=>isReminderText(t) ? r++<REMINDER_LOG_MAX : isEmailLog(t) ? e++<EMAIL_LOG_MAX : n++<TEXT_LOG_MAX);
 }
 function normTexts(list){
   return capTexts((Array.isArray(list)?list:[])
@@ -4321,6 +4350,8 @@ function normTexts(list){
       // Sent through WhatsApp instead of Messages (Comments #56). No `via`
       // is a text (sms:), which is every entry from before WhatsApp existed.
       if(t.via==='whatsapp') o.via='whatsapp';
+      // Sent from Send mass email (Comments #37): a mailto: email, not a text.
+      if(t.via==='email') o.via='email';
       return o;
     }));
 }
@@ -17664,11 +17695,13 @@ function rosterHTML(){
 function textLogHTML(p){
   const t=p.texts||[];
   if(!t.length) return `<div class="stftexts"><b>Texts</b><span class="none">No mass texts sent yet</span></div>`;
-  return `<div class="stftexts"><b title="The last ${TEXT_LOG_MAX} mass texts and ${REMINDER_LOG_MAX} shift reminders are kept">Texts</b>
-    <div class="last">Last texted ${esc(fmtTextWhen(t[0].at))}</div>
+  const lastT=t.find(x=>!isEmailLog(x)), lastE=t.find(isEmailLog);
+  return `<div class="stftexts"><b title="The last ${TEXT_LOG_MAX} mass texts, ${REMINDER_LOG_MAX} shift reminders and ${EMAIL_LOG_MAX} emails are kept">${lastE?'Texts and emails':'Texts'}</b>
+    <div class="last">${[lastT&&`Last texted ${esc(fmtTextWhen(lastT.at))}`, lastE&&`Last emailed ${esc(fmtTextWhen(lastE.at))}`].filter(Boolean).join(' · ')}</div>
     ${t.map(x=>`<details><summary><span class="when">${esc(isReminderText(x)?fmtReminderLog(x):fmtTextWhen(x.at))}</span>
         <span class="pill ${x.lang==='es'?'es':'en'}">${x.lang==='es'?'ES':'EN'}</span>
         ${x.via==='whatsapp'?'<span class="pill wa" title="Sent through WhatsApp">WhatsApp</span>':''}
+        ${isEmailLog(x)?'<span class="pill em" title="Sent from Send mass email">Email</span>':''}
         <span class="pv">${esc(x.body.replace(/\s+/g,' ').slice(0,70))}</span></summary>
       <div class="body">${esc(x.body)}</div></details>`).join('')}</div>`;
 }
@@ -18431,7 +18464,11 @@ function shiftsHTML(){
     // The pill reads the whole week's crews, the way the date list does.
     const wk=days.filter(d=>d.date.slice(0,7)===w.mo
       && weekOf(d.date)+(d.date>TAKEDOWN_CUTOFF?'|takedown':'')===w.key);
-    h+=dateWeekBar(`Week ${w.num}`, cityOfDays(wk)).outerHTML;
+    const bar=dateWeekBar(`Week ${w.num}`, cityOfDays(wk));
+    if(!READONLY && w.dates.some(dt=>byDate.get(dt).some(sh=>sh.days.some(x=>(staffing[x.id]||[]).length))))
+      bar.insertAdjacentHTML('beforeend', `<button type="button" class="rembtn mailwk" data-mailweek="${esc(weekOf(w.dates[0]))}"`
+        + ` title="Email everyone staffed this week their schedule, one email per person">${IC.mail}<span>Email week</span></button>`);
+    h+=bar.outerHTML;
     w.dates.forEach(dt=>{
       h+=shiftDayRowHTML(dt, remHeadHTML(dt, null, shifts))
        + `<div class="shiftday"><div class="shiftgrid">`
@@ -18585,9 +18622,10 @@ function renderStaffing(){
       <button class="stftab${staffTab==='shifts'?' sel':''}" data-tab="shifts">Shifts${
         short?` (${short})`:''}</button>
       ${staffTab==='roster'?'<button class="stftxt" id="masstext"><span class="stflg">Send mass text</span><span class="stfsm">Mass text</span></button>'
+        +'<button class="stfvcf" id="massmail" title="Email installers one by one from your own mail app: their week schedule or an availability ask"><span class="stflg">Send mass email</span><span class="stfsm">Email</span></button>'
         +'<button class="stfvcf" id="dlcontacts" title="One .vcf file with everyone on the roster — open it on a Mac to add them to Contacts"><span class="stflg">Download contacts</span><span class="stfsm">Contacts</span></button>'
         :(nx=>nx&&!READONLY?`<button class="stfvcf remnext" data-remind="${nx}" title="Text everyone staffed ${esc(remDateLabel(nx))} a reminder of their shift">${IC.msg}<span>${nx===addDays(todayISO(),1)?"Text tomorrow's crews":`Text crews for ${esc(remDateLabel(nx))}`}</span></button>`:'')(nextReminderDate())}
-      <button class="stfadd" id="addperson"><span class="stflg">+ Add installer</span><span class="stfsm">+ Add installer</span></button>
+      <button class="stfadd" id="addperson"><span class="stflg">+ Add installer</span><span class="stfsm">${staffTab==='roster'?'+ Add':'+ Add installer'}</span></button>
     </div>${staffTab==='roster'?rosterHTML():shiftsHTML()}`;
   // Months fold like the date list's; opening one mounts its maps.
   const grp=document.getElementById('stfgroups');
@@ -18604,6 +18642,10 @@ function renderStaffing(){
   document.getElementById('addperson').onclick=()=>openPersonDlg(null);
   const mt=document.getElementById('masstext');
   if(mt) mt.onclick=openTextDlg;
+  const mm=document.getElementById('massmail');
+  if(mm) mm.onclick=()=>openMailDlg();
+  wrap.querySelectorAll('[data-mailweek]').forEach(b=>b.onclick=e=>{
+    e.preventDefault(); e.stopPropagation(); openMailDlg({week:b.dataset.mailweek, staffed:true}); });
   wireRemButtons(wrap);
   const dl=document.getElementById('dlcontacts');
   if(dl) dl.onclick=downloadContacts;
@@ -19667,9 +19709,13 @@ let txt=(()=>{
 })();
 let txtRange=null;          // where a clicked field goes: the caret last seen in an editor
 function txtSave(){
+  if(txt.mode==='mail') return mailSave();   // Send mass email keeps its own draft
   try{ localStorage.setItem(TXT_KEY, JSON.stringify(
     {en:txt.en, es:txt.es, picked:txt.picked, sent:txt.sent})); }catch(e){}
 }
+/** Can this window reach the person? A textable phone, or for Send mass
+ *  email an email address (and, for a schedule, a shift that week). */
+function txtReach(p){ return txt.mode==='mail' ? !mailBlock(p) : !!smsNumber(p.phone); }
 /** "+1XXXXXXXXXX" for a plain US number, null for anything a text can't go to. */
 function smsNumber(v){
   let d=String(v==null?'':v).replace(/\D/g,'');
@@ -19714,7 +19760,7 @@ function sendLinksHTML(links){
 function txtLangFor(p){ return p.lang==='English' ? 'en' : 'es'; }
 /** The fill-in bubbles of the message being written: the mass text's name
  *  fields, or a shift reminder's (REM_FIELDS). */
-function txtFields(){ return txt.mode==='remind' ? REM_FIELDS : TXT_FIELDS; }
+function txtFields(){ return txt.mode==='remind' ? REM_FIELDS : txt.mode==='mail' ? mailFields() : TXT_FIELDS; }
 /** The draft in one language: the mass text's, or the reminder template. */
 function txtDraft(lang){ return txt.mode==='remind' ? rem[lang] : txt[lang]; }
 function txtSetDraft(lang, v){
@@ -19736,8 +19782,9 @@ function txtPeople(){
     ((a.dates||[]).length>0)-((b.dates||[]).length>0) || a.name.localeCompare(b.name));
 }
 function txtLastHTML(p){
-  const t=(p.texts||[])[0];
-  return t ? `<span class="txtlast" title="${esc(fmtTextWhen(t.at))}">texted ${esc(fmtTextDay(t.at))}</span>` : '';
+  // The mass text shows the last text, Send mass email the last email.
+  const mail=txt.mode==='mail', t=(p.texts||[]).find(x=>isEmailLog(x)===mail);
+  return t ? `<span class="txtlast" title="${esc(fmtTextWhen(t.at))}">${mail?'emailed':'texted'} ${esc(fmtTextDay(t.at))}</span>` : '';
 }
 function txtStatus(p){
   // A count, like the Roster's Free column: the season now runs through the
@@ -19813,6 +19860,7 @@ function txtEdited(ed){
 
 function txtWriteHTML(){
   if(txt.mode==='remind') return remWriteHTML();
+  if(txt.mode==='mail') return mailWriteHTML();
   return `<p class="txthint">Write the message once — or paste it in — in English, Spanish or both.
       Drag a bubble into the text (or click it to drop it where your cursor is) and each person's
       text gets their own name in that spot. On the send list you pick which version each person gets.</p>
@@ -19902,10 +19950,12 @@ function txtTeamsOn(picked){
     .filter(t=>txtGroupState(roster.filter(p=>txtActive(p)&&t.members.includes(p.id)), picked).on).map(t=>t.id);
 }
 /** Every group chip on the Choose people step: the standard ones, then teams. */
-function txtAllGroups(){ return [...TXT_GROUPS, ...txtTeamGroups(teams, teamSeasonDefault())]; }
+function txtAllGroups(){
+  return [...(txt.mode==='mail'?mailGroups():[]), ...TXT_GROUPS, ...txtTeamGroups(teams, teamSeasonDefault())];
+}
 /** The textable people a group (or a list) covers, and whether all are picked. */
 function txtGroupState(members, picked){
-  const ids=members.filter(p=>smsNumber(p.phone)).map(p=>p.id);
+  const ids=members.filter(txtReach).map(p=>p.id);
   return {ids, on: ids.length>0 && ids.every(id=>picked.has(id)),
           some: ids.some(id=>picked.has(id))};
 }
@@ -19915,15 +19965,15 @@ function txtToggle(ids, on){
   txt.picked=[...s]; txtSave();
 }
 function txtRowHTML(p, picked){
-  const ok=!!smsNumber(p.phone);
+  const ok=txtReach(p), mail=txt.mode==='mail';
   return `<label class="txtrow${ok?'':' off'}">
     <input type="checkbox" data-pid="${esc(p.id)}"${ok&&picked.has(p.id)?' checked':''}${ok?'':' disabled'}>
     <span class="nm">${esc(p.name)}</span>
     ${teamBadgeHTML(p.id, txtTeamsOn(picked))}
     ${titlePillHTML(p)}
     <span class="pill ${LANG_CLS[p.lang]}">${LANG_ABBR[p.lang]}</span>
-    ${txtStatus(p)}${txtLastHTML(p)}
-    <span class="ph">${ok?esc(fmtPhone(p.phone)):'no phone'}</span></label>`;
+    ${mail?mailStatus(p):txtStatus(p)}${txtLastHTML(p)}
+    <span class="ph">${mail ? esc(ok ? mailEmail(p.email) : mailBlock(p)) : ok?esc(fmtPhone(p.phone)):'no phone'}</span></label>`;
 }
 /** A textable person's block in the list, same split as the Roster. */
 function txtSecKey(p){ return rosterGroupKey({...p, active:txtActive(p)}, staffing, trainingDays); }
@@ -19947,9 +19997,10 @@ function txtPickHTML(){
       ${people.map(p=>txtRowHTML(p, picked)).join('')}</details>`;
   };
   const active=roster.filter(txtActive), off=roster.filter(p=>!txtActive(p)).sort(byName);
-  return `<p class="txthint">Who should get it? Tap a group or a team to add it (tap again to take it off).
-      Groups combine, or tick people one by one. People without a phone number that can take
-      a text are greyed out.</p>
+  return (txt.mode==='mail'?mailTopHTML():'')+`<p class="txthint">Who should get it? Tap a group or a team to add it (tap again to take it off).
+      Groups combine, or tick people one by one. ${txt.mode!=='mail' ? `People without a phone number that can take
+      a text are greyed out.` : txt.kind==='schedule' ? `People without an email on file, or with nothing
+      scheduled that week, are greyed out.` : 'People without an email on file are greyed out.'}</p>
     <div class="txtpick">${chips}<button type="button" data-grp="none">Clear</button></div>
     ${section(TRAINED_LBL, active.filter(p=>txtSecKey(p)==='trained').sort(byName), 'trained', true)}
     ${RANK_LBL.map((lbl,r)=>section(lbl, active.filter(p=>txtSecKey(p)==='rank'+r).sort(byName), 'r'+r, true)).join('')}
@@ -20080,24 +20131,24 @@ function txtDrawFoot(){
   const back=document.getElementById('txtback'), next=document.getElementById('txtnext');
   const note=document.getElementById('txtfootnote');
   if(txt.mode==='remind') return remDrawFoot(back, next, note);
-  const textable=new Set(txtPeople().filter(p=>smsNumber(p.phone)).map(p=>p.id));
+  const textable=new Set(txtPeople().filter(txtReach).map(p=>p.id));
   const n=txt.picked.filter(id=>textable.has(id)).length;
   back.style.visibility = txt.step>1 ? 'visible' : 'hidden';
   next.style.display = txt.step<3 ? '' : 'none';
   if(txt.step===1){
-    next.textContent='Next: write the message';
+    next.textContent=txt.mode==='mail'?'Next: write the email':'Next: write the message';
     next.disabled=!n;
     note.textContent=n ? `${n} selected` : 'Pick at least one person to continue.';
   } else if(txt.step===2){
     next.textContent=`Next: send to ${n}`;
     next.disabled=!(txt.en.trim()||txt.es.trim());
-    note.textContent=next.disabled?'Write at least one message to continue.':`${n} selected`;
+    note.textContent=next.disabled?`Write at least one ${txt.mode==='mail'?'email':'message'} to continue.`:`${n} selected`;
   } else note.textContent='';
 }
 function txtDraw(){
   const body=document.getElementById('txtbody');
   document.getElementById('txttitle').textContent = txt.mode==='remind'
-    ? `Text shift reminders · ${remDateLabel(rem.date)}` : 'Send mass text';
+    ? `Text shift reminders · ${remDateLabel(rem.date)}` : txt.mode==='mail' ? 'Send mass email' : 'Send mass text';
   document.getElementById('txtsteps').innerHTML=(txt.mode==='remind'?['Crew','Write','Send']:['Choose people','Write','Send']).map((s,i)=>
     `<span class="txtstep${i+1===txt.step?' on':i+1<txt.step?' done':''}">${i+1} · ${s}</span>`).join('');
   // Ticking someone redraws the list, so keep the scroll where it was; moving
@@ -20107,8 +20158,10 @@ function txtDraw(){
     if(txt.step===1){ body.innerHTML=remPickHTML(); remWirePick(body); }
     else { body.innerHTML=remSendHTML(); remWireSend(body); }
   }
-  else if(txt.step===1){ body.innerHTML=txtPickHTML(); txtWirePick(body); }
-  else if(txt.step===2){ body.innerHTML=txtWriteHTML(); txtWireWrite(body); if(txt.mode==='remind') remWireWrite(body); }
+  else if(txt.step===1){ body.innerHTML=txtPickHTML(); txtWirePick(body); if(txt.mode==='mail') mailWireTop(body); }
+  else if(txt.step===2){ body.innerHTML=txtWriteHTML(); txtWireWrite(body); if(txt.mode==='remind') remWireWrite(body);
+    if(txt.mode==='mail') mailWireWrite(body); }
+  else if(txt.mode==='mail'){ body.innerHTML=mailSendHTML(); mailWireSend(body); }
   else { body.innerHTML=txtSendHTML(); txtWireSend(body); }
   body.scrollTop=y;
   txtDrawFoot();
@@ -20533,7 +20586,389 @@ function remDrawFoot(back, next, note){
 // The day headings read the reminder log, so redraw when the window closes.
 document.getElementById('txtdlg').addEventListener('close', ()=>{
   if(txt.mode==='remind'){ txt.mode='mass'; render(); }
+  // Back to the mass text's own draft; the roster card shows "Last emailed".
+  else if(txt.mode==='mail'){ mailRestoreMass(); render(); }
 });
+// ---- Send mass email (Roster, and Email week on Staffing > Shifts) ----
+// "Cynthia requested to be able to email installers their entire schedule
+// for the week rather than having to email for each individual install"
+// (Comments #37). The owner wanted it to work like Send mass text, so it IS
+// that window in a third mode (txt.mode==='mail'): choose people, pick what
+// to send (their schedule for a week, or an availability ask), write it in
+// an English box and a Spanish box with the name bubbles, then a Send email
+// button per person. Every Send email is a mailto: link to that ONE person:
+// the staff member's own mail app opens it filled in and they press Send.
+// Nothing is sent from this page and it has no access to anyone's email. No
+// translation: the two boxes are written by hand. What went out is logged on
+// the person like a mass text, tagged via:'email' (normTexts keeps it).
+// The schedule is built from the same shifts, crews, leads and meet times as
+// the shift reminders (remShiftInfos / remPeople / remLead / remMeet), plus
+// each shift's stops in route order with their address. Drafts, picks and
+// checkmarks stay in this browser (MAIL_KEY), apart from the mass text's.
+const MAIL_KEY='tbdg-massemail';
+const MAIL_KINDS=[{key:'schedule', label:'Their schedule', hint:'each person’s shifts for one week'},
+                  {key:'avail',    label:'Availability ask', hint:'ask for the dates they can’t work'}];
+const MAIL_SCHED_FIELDS=[{key:'week', label:'The week'}, {key:'schedule', label:'Their schedule'}];
+const MAIL_DEFAULT={
+  schedule:{
+    subjEn:'Your TBDG schedule for the week of {{week}}',
+    subjEs:'Tu horario de TBDG para la semana del {{week}}',
+    en:'Hi {{first}}!\n\nThis is The Branch Design Group (TBDG). Thank you for being part of our Christmas crew this season! '
+      +'Here is your schedule for the week of {{week}}:\n\n{{schedule}}\n\n'
+      +"If anything has changed or you can't make one of these days, please reply and let me know as soon as you can.\n\n"
+      +'Thank you so much, see you there!',
+    es:'¡Hola {{first}}!\n\nTe escribe The Branch Design Group (TBDG). ¡Gracias por ser parte de nuestro equipo de Navidad esta temporada! '
+      +'Este es tu horario para la semana del {{week}}:\n\n{{schedule}}\n\n'
+      +'Si algo cambió o no puedes venir uno de estos días, por favor responde y avísame lo antes posible.\n\n'
+      +'¡Muchas gracias, nos vemos!'},
+  avail:{
+    subjEn:'TBDG Christmas installs: your availability',
+    subjEs:'Instalaciones de Navidad de TBDG: tu disponibilidad',
+    en:"Hi {{first}}!\n\nThis is The Branch Design Group (TBDG). We're excited for the Christmas season and we'd love to have you on the crew!\n\n"
+      +"Please reply to this email with only the dates you can't work. If you've already sent me your dates, just let me know if anything has changed.\n\n"
+      +'Thank you so much!',
+    es:'¡Hola {{first}}!\n\nTe escribe The Branch Design Group (TBDG). ¡Estamos muy emocionados por la temporada de Navidad y nos encantaría tenerte en el equipo!\n\n'
+      +'Por favor responde a este correo solo con las fechas que no puedes trabajar. Si ya me mandaste tus fechas, solo avísame si algo cambió.\n\n'
+      +'¡Muchas gracias!'},
+};
+/** The longest mailto: link a Send email button gets. Longer than this,
+ *  some mail apps cut the email off (Outlook on Windows near 2,000
+ *  characters; Apple Mail, Gmail and Outlook for Mac take far more), so the
+ *  card says so and offers Copy plus an email with just the subject. */
+const MAIL_HREF_MAX=8000;
+const MAIL_TXT={
+  en:{crew:'Crew', lead:'lead', meet:'Report', stops:'Stops', hold:'on hold', training:'training day',
+      to:'to', none:'Nothing scheduled this week.'},
+  es:{crew:'Equipo', lead:'líder', meet:'Hora y lugar', stops:'Paradas', hold:'en espera', training:'entrenamiento',
+      to:'al', none:'No tienes nada programado esta semana.'},
+};
+const DOW_EN=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
+/** PURE. A plain email address, or '' when there isn't a usable one. */
+function mailEmail(v){
+  const e=String(v==null?'':v).trim();
+  return /^[^\s@,;<>()"]+@[^\s@,;<>()"]+\.[^\s@,;<>()".]{2,}$/.test(e) ? e : '';
+}
+/** PURE. The seven dates of the Sunday-to-Saturday week starting `sun`. */
+function mailWeekDates(sun){ return [0,1,2,3,4,5,6].map(i=>addDays(sun, i)); }
+/** PURE. The {{week}} fill-in: "11/29/2026 to 12/05/2026" ("... al ..."). */
+function mailWeekLabel(sun, lang){
+  return `${fmtMDYYYY(sun)} ${MAIL_TXT[lang].to} ${fmtMDYYYY(addDays(sun, 6))}`;
+}
+/** PURE. "Monday, 11/30/2026" (Spanish "lunes, 11/30/2026"). */
+function mailDayLabel(iso, lang){
+  const dow=dateOf(iso).getDay();
+  return `${lang==='es'?DOW_ES[dow]:DOW_EN[dow]}, ${fmtMDYYYY(iso)}`;
+}
+/** PURE. The week the window opens on: this week while it still has a
+ *  staffed date today or later, else next week. `staffed` is the dates with
+ *  anyone staffed. */
+function mailDefaultWeek(staffed, today){
+  const sun=weekOf(today), sat=addDays(sun, 6);
+  return (staffed||[]).some(d=>d>=today && d<=sat) ? sun : addDays(sun, 7);
+}
+/** PURE. Everyone staffed on `dates`, one entry per person in name order:
+ *  {p, shifts:[{row, info, stops}]}, their shifts in date and crew order.
+ *  `infosByDate` is {iso: remShiftInfos(...)}; `stopsOf(info)` gives the
+ *  shift's stops [{name, addr, hold}] in route order. Someone on two crews
+ *  the same day gets both. */
+function mailPeople(dates, infosByDate, map, people, stopsOf){
+  const by=new Map();
+  dates.forEach(iso=>(infosByDate[iso]||[]).forEach(info=>{
+    const stops=stopsOf ? stopsOf(info) : [];
+    remPeople([info], map, people).forEach(row=>{
+      if(!by.has(row.p.id)) by.set(row.p.id, {p:row.p, shifts:[]});
+      by.get(row.p.id).shifts.push({row, info, stops});
+    });
+  }));
+  return [...by.values()].sort((a,b)=>a.p.name.localeCompare(b.p.name));
+}
+/** PURE. One shift as lines of the {{schedule}} fill-in. */
+function mailShiftLines(s, lang){
+  const T=MAIL_TXT[lang], i=s.info;
+  const crew=i.training ? T.training : i.crew;
+  const out=[`${mailDayLabel(i.date, lang)} (${i.training?T.training:remJob(i.kind, lang)})`,
+    `${T.crew}: ${crew}, ${T.lead}: ${remLead(s.row, lang)}`,
+    `${T.meet}: ${remMeet(i, lang)}`];
+  if((s.stops||[]).length){
+    out.push(`${T.stops}:`);
+    s.stops.forEach((st, n)=>out.push(`${n+1}. ${[st.name, st.addr].filter(Boolean).join(', ')}${st.hold?` (${T.hold})`:''}`));
+  }
+  return out;
+}
+/** PURE. The {{schedule}} fill-in: every day they're staffed, a blank line
+ *  between days. Days they aren't staffed are left out. */
+function mailScheduleText(entry, lang){
+  if(!entry || !entry.shifts.length) return MAIL_TXT[lang].none;
+  return entry.shifts.map(s=>mailShiftLines(s, lang).join('\n')).join('\n\n');
+}
+/** PURE. The mailto: link for one person. Plain text, CRLF line breaks
+ *  (what mail apps read as new lines); no body when `body` is null. */
+function mailHref(email, subject, body){
+  return `mailto:${encodeURIComponent(email).replace(/%40/g,'@')}?subject=${encodeURIComponent(subject)}`
+    + (body==null ? '' : `&body=${encodeURIComponent(String(body).replace(/\r?\n/g,'\r\n'))}`);
+}
+/** PURE. A subject as shown in its box: {{first}} reads "{First name}". */
+function mailSubjView(s, fields){
+  return String(s||'').replace(/\{\{(\w+)\}\}/g, (m,k)=>{ const f=fields.find(x=>x.key===k); return f?`{${f.label}}`:m; });
+}
+/** PURE. What was typed in a subject box, saved with {{key}} fields. */
+function mailSubjStore(v, fields){
+  return String(v||'').replace(/\{([^{}]+)\}/g, (m,l)=>{
+    const f=fields.find(x=>x.label.toLowerCase()===l.trim().toLowerCase()); return f?`{{${f.key}}}`:m; });
+}
+/** The shift's stops in the order the crew drives them (the Days view's
+ *  route), with client name and address. A joint shift's crews work the
+ *  same stops, so the first crew-day's list is everyone's. */
+function mailStops(info){
+  const d=(info.dayIds||[]).map(id=>days.find(x=>x.id===id)).find(Boolean);
+  if(!d) return [];
+  return stopTimes(d).map(x=>({name:stopName(x.row), addr:fullAddressOf(C[x.row]), hold:hold.has(x.row)}));
+}
+
+// Window state. The mass text's draft is set aside while this is open and
+// put back when it closes, so the two never overwrite each other.
+let mailStore=null, mailStash=null, mailSched=null;
+function mailBucket(){ return txt.kind==='schedule' ? 'schedule|'+txt.week : 'avail'; }
+function mailSave(){
+  if(!mailStore) return;
+  const s=mailStore;
+  s.kind=txt.kind; s.picked=txt.picked;
+  s.drafts[txt.kind]={en:txt.en, es:txt.es, subjEn:txt.subj.en, subjEs:txt.subj.es};
+  s.sent[mailBucket()]=txt.sent;
+  // Checkmarks: the availability ask plus the last few weeks.
+  const wks=Object.keys(s.sent).filter(k=>k.startsWith('schedule|')).sort();
+  wks.slice(0, Math.max(0, wks.length-8)).forEach(k=>{ delete s.sent[k]; });
+  try{ localStorage.setItem(MAIL_KEY, JSON.stringify(s)); }catch(e){}
+}
+/** Point the window at one kind of email: its saved draft (or the standard
+ *  one) and its checkmarks. */
+function mailUseKind(kind){
+  txt.kind=kind==='avail' ? 'avail' : 'schedule';
+  const d=mailStore.drafts[txt.kind], def=MAIL_DEFAULT[txt.kind];
+  const str=(v, f)=>typeof v==='string' ? v : f;
+  txt.en=str(d&&d.en, def.en); txt.es=str(d&&d.es, def.es);
+  txt.subj={en:str(d&&d.subjEn, def.subjEn), es:str(d&&d.subjEs, def.subjEs)};
+  mailUseBucket();
+}
+function mailUseBucket(){
+  const b=mailBucket(), cur=mailStore.sent[b];
+  txt.sent=cur && typeof cur==='object' ? cur : {};
+}
+function mailRestoreMass(){
+  if(mailStash) Object.assign(txt, mailStash);
+  mailStash=null; mailSched=null; txt.mode='mass';
+}
+/** Everyone staffed the picked week, kept until the week changes or the
+ *  window moves a step (building the shifts is slow). */
+function mailEntries(){
+  if(!mailSched || mailSched.week!==txt.week){
+    const shifts=buildShifts(), dates=mailWeekDates(txt.week), by={};
+    dates.forEach(iso=>{ by[iso]=remShiftInfos(iso, null, shifts); });
+    const list=mailPeople(dates, by, staffing, roster, mailStops);
+    mailSched={week:txt.week, list, byId:new Map(list.map(e=>[e.p.id, e]))};
+  }
+  return mailSched;
+}
+/** Why this person can't get the email, or '' when they can. */
+function mailBlock(p){
+  if(!mailEmail(p.email)) return 'no email';
+  if(txt.kind==='schedule' && !mailEntries().byId.has(p.id)) return 'nothing scheduled';
+  return '';
+}
+function mailDayCount(p){
+  const e=mailEntries().byId.get(p.id);
+  return e ? new Set(e.shifts.map(s=>s.info.date)).size : 0;
+}
+/** The chip on each row: days scheduled that week, or the dates they've
+ *  marked (the availability ask, same as the mass text). */
+function mailStatus(p){
+  if(txt.kind!=='schedule') return txtStatus(p);
+  const n=mailDayCount(p);
+  return n ? `<span class="txtchip all">${n} day${n===1?'':'s'} scheduled</span>` : `<span class="txtchip none">Nothing scheduled</span>`;
+}
+function mailFields(){ return txt.kind==='schedule' ? [...TXT_FIELDS, ...MAIL_SCHED_FIELDS] : TXT_FIELDS; }
+/** The "Staffed 11/29 to 12/05" chip, first on Choose people for a schedule. */
+function mailGroups(){
+  if(txt.kind!=='schedule') return [];
+  const ids=mailEntries().byId;
+  return [{key:'staffed', label:`Staffed ${remMD(txt.week)} to ${remMD(addDays(txt.week, 6))}`, test:p=>ids.has(p.id)}];
+}
+/** One person's email in `lang`, every bubble filled in: {subject, body}. */
+function mailMsg(p, lang){
+  const vals=txt.kind==='schedule'
+    ? {week:mailWeekLabel(txt.week, lang), schedule:mailScheduleText(mailEntries().byId.get(p.id), lang)} : {};
+  const def=MAIL_DEFAULT[txt.kind][lang==='es'?'subjEs':'subjEn'];
+  return {subject:(txtFill(txt.subj[lang]||'', p, vals).trim() || txtFill(def, p, vals)).replace(/\s+/g,' '),
+          body:txtFill(txt[lang], p, vals)};
+}
+/** What to send, and for a schedule which week: on Choose people and Write. */
+function mailTopHTML(){
+  const wk=txt.kind==='schedule';
+  const n=wk ? mailEntries().list.filter(e=>mailEmail(e.p.email)).length : 0;
+  return `<div class="mailtop"><span class="lbl">What to send</span>
+      <div class="mailseg" role="group" aria-label="What to send">${MAIL_KINDS.map(k=>
+        `<button type="button" data-mailkind="${k.key}" class="${txt.kind===k.key?'on':''}" aria-pressed="${txt.kind===k.key}" title="${esc(k.hint)}">${esc(k.label)}</button>`).join('')}</div>
+      ${wk?`<div class="mailweek"><button type="button" data-mailwk="-1" aria-label="Previous week">&lsaquo;</button>
+        <span><b>Week of ${esc(fmtMDYYYY(txt.week))}</b> to ${esc(fmtMDYYYY(addDays(txt.week, 6)))}
+          <small>${n} staffed with an email</small></span>
+        <button type="button" data-mailwk="1" aria-label="Next week">&rsaquo;</button></div>`:''}</div>`;
+}
+function mailWireTop(body){
+  body.querySelectorAll('[data-mailkind]').forEach(b=>b.onclick=()=>{
+    if(b.dataset.mailkind===txt.kind) return;
+    mailSave(); mailUseKind(b.dataset.mailkind); mailSave();
+    document.getElementById('txtbody').scrollTop=0; txtDraw();
+  });
+  body.querySelectorAll('[data-mailwk]').forEach(b=>b.onclick=()=>{
+    mailSave(); txt.week=addDays(txt.week, 7*Number(b.dataset.mailwk)); mailSched=null;
+    mailUseBucket(); mailSave(); txtDraw();
+  });
+}
+function mailWriteHTML(){
+  const fields=mailFields();
+  return mailTopHTML() + `<p class="txthint">Write the email once in English, Spanish or both. Drag a bubble in
+      (or click it to drop it where your cursor is) and each person's email gets their own details there.
+      ${txt.kind==='schedule'?`<b>Their schedule</b> fills in every day they are staffed that week: the date, crew and lead,
+      when and where to report, and their stops in order with each address. Days they aren't staffed are left out.`:''}
+      In a subject, type a bubble's name in braces, like {First name}.
+      <a href="#" data-mailreset>Put back the standard email</a></p>
+    <div class="txtfields"><span class="lbl">Drag in</span>${fields.map(f=>
+      `<span class="txttok" draggable="true" data-field="${f.key}" title="Drag into the email, or click to add it at your cursor">${esc(f.label)}</span>`).join('')}</div>
+    ${TXT_LANGS.map(l=>`<div class="txtedlbl"><b>${l.label} email</b>
+        <span>${l.key==='es'?'Spanish and bilingual people get this one':'English speakers get this one'}</span></div>
+      <label class="mailsubj"><span>Subject</span><input type="text" data-mailsubj="${l.key}"
+        value="${esc(mailSubjView(txt.subj[l.key], fields))}" autocomplete="off" aria-label="${l.label} subject"></label>
+      <div class="txted" contenteditable="true" data-lang="${l.key}" data-ph="${esc(l.ph)}"
+           role="textbox" aria-multiline="true" aria-label="${l.label} email"></div>`).join('')}`;
+}
+function mailWireWrite(body){
+  const fields=mailFields();
+  body.querySelectorAll('[data-mailsubj]').forEach(inp=>inp.oninput=()=>{
+    txt.subj[inp.dataset.mailsubj]=mailSubjStore(inp.value, fields); mailSave(); });
+  const r=body.querySelector('[data-mailreset]');
+  if(r) r.onclick=e=>{ e.preventDefault();
+    const def=MAIL_DEFAULT[txt.kind];
+    txt.en=def.en; txt.es=def.es; txt.subj={en:def.subjEn, es:def.subjEs}; mailSave(); txtDraw(); };
+  mailWireTop(body);
+}
+function mailSendHTML(){
+  const picked=new Set(txt.picked);
+  const ppl=txtPeople().filter(p=>picked.has(p.id) && !mailBlock(p));
+  const done=ppl.filter(p=>txt.sent[p.id]).length;
+  const langs=TXT_LANGS.filter(l=>txt[l.key].trim());
+  const what=txt.kind==='schedule' ? `schedules for the week of ${esc(fmtMDYYYY(txt.week))}` : 'availability emails';
+  return `<div class="txtprog"><b>${done} of ${ppl.length}</b> ${what} opened in your mail app.
+      Click <b>Send email</b>, check it, then press Send in your mail app yourself.
+      The solid button is their usual language.
+      <a href="#" data-clearsent>Clear checkmarks</a></div>
+    ${ppl.map(p=>{
+      const email=mailEmail(p.email), mine=txtLangFor(p);
+      const sends=langs.map(l=>{ const m=mailMsg(p, l.key), href=mailHref(email, m.subject, m.body);
+        return {l, m, href, fits:href.length<=MAIL_HREF_MAX}; });
+      const main=sends.find(s=>s.l.key===mine)||sends[0], other=sends.filter(s=>s!==main);
+      const lbl=s=>sends.length>1 ? ` (${s.l.label})` : '';
+      const prev=s=>`<div class="remprev"><b>${esc(s.m.subject)}</b>\n\n${esc(s.m.body)}</div>`;
+      const long=sends.filter(s=>!s.fits);
+      return `<div class="txtcard mailcard${txt.sent[p.id]?' sent':''}" data-pid="${esc(p.id)}">
+        <div class="top"><label><input type="checkbox" data-sent${txt.sent[p.id]?' checked':''}>${esc(p.name)}</label>
+          ${titlePillHTML(p)}
+          <span class="pill ${LANG_CLS[p.lang]}">${LANG_ABBR[p.lang]}</span>
+          ${txtLastHTML(p)}${mailStatus(p)}</div>
+        ${main?`<details class="remother"><summary>${main.l.label} email</summary>${prev(main)}</details>`:''}
+        ${other.map(s=>`<details class="remother"><summary>${s.l.label} version</summary>${prev(s)}</details>`).join('')}
+        ${long.length?`<div class="mailwarn">${long.length===sends.length?'This email is':`The ${esc(long.map(s=>s.l.label).join(' and '))} version is`}
+          too long to open filled in: some mail apps cut long emails off. Click <b>Copy</b>, then <b>Open email</b>
+          and paste it in.</div>`:''}
+        <div class="acts"><span class="ph">${esc(email)}</span>
+          ${sends.map(s=>s.fits
+            ? `<a class="txtsend${s===main?' primary':''}" data-lang="${s.l.key}" data-mailsend href="${esc(s.href)}" title="Opens your mail app with this email to ${esc(email)} filled in">Send email${lbl(s)}</a>`
+            : `<button type="button" class="txtsend${s===main?' primary':''}" data-lang="${s.l.key}" data-copy="${esc(s.m.body)}" title="Copies the email so you can paste it in">Copy${lbl(s)}</button>`
+              + `<a class="txtsend" data-lang="${s.l.key}" href="${esc(mailHref(email, s.m.subject, null))}" title="Opens your mail app with the address and subject filled in">Open email${lbl(s)}</a>`).join('')}
+          ${sends.filter(s=>s.fits).map(s=>`<button type="button" class="txtcopy" data-lang="${s.l.key}" data-copy="${esc(s.m.body)}">Copy ${s.l.label}</button>`).join('')}
+        </div></div>`;
+    }).join('')}`;
+}
+// Logged like a mass text (texts, newest first) with via:'email', so the
+// roster card shows "Last emailed". Sending again replaces this window's
+// entry; unticking takes it back out.
+const mailLogged={};
+function mailLog(p, lang){
+  if(READONLY) return;
+  const m=mailMsg(p, lang), prev=mailLogged[p.id];
+  const entry={at:new Date().toISOString(), lang, via:'email',
+               body:('Subject: '+m.subject+'\n\n'+m.body).slice(0,2000)};
+  p.texts=capTexts([entry, ...(p.texts||[]).filter(t=>t.at!==prev)]);
+  mailLogged[p.id]=entry.at;
+  persist();
+}
+function mailUnlog(p){
+  const at=mailLogged[p.id];
+  if(!at || READONLY) return;
+  p.texts=(p.texts||[]).filter(t=>t.at!==at);
+  delete mailLogged[p.id];
+  persist();
+}
+function mailWireSend(body){
+  const mark=(card, on)=>{
+    const id=card.dataset.pid;
+    if(on) txt.sent[id]=true; else delete txt.sent[id];
+    card.classList.toggle('sent', on);
+    card.querySelector('[data-sent]').checked=on;
+    mailSave();
+    body.querySelector('.txtprog b').textContent=
+      `${body.querySelectorAll('.mailcard.sent').length} of ${body.querySelectorAll('.mailcard').length}`;
+  };
+  body.querySelectorAll('.mailcard').forEach(card=>{
+    const p=personById(card.dataset.pid); if(!p) return;
+    card.querySelector('[data-sent]').onchange=e=>{
+      // Ticked by hand (sent some other way): log their usual language.
+      if(e.target.checked){
+        if(!mailLogged[p.id]) mailLog(p, txt[txtLangFor(p)].trim() ? txtLangFor(p) : (txt.en.trim()?'en':'es'));
+      } else mailUnlog(p);
+      mark(card, e.target.checked);
+    };
+    // Opening the mail app counts as done; untick it if it never went.
+    card.querySelectorAll('[data-mailsend]').forEach(a=>a.addEventListener('click', ()=>{
+      mailLog(p, a.dataset.lang);
+      setTimeout(()=>mark(card, true), 400);
+    }));
+    card.querySelectorAll('[data-copy]').forEach(b=>{
+      const lbl=b.textContent;
+      b.onclick=async()=>{
+        mailLog(p, b.dataset.lang);
+        try{ await navigator.clipboard.writeText(b.dataset.copy); b.textContent='Copied'; }
+        catch(e){ b.textContent='Copy failed'; }
+        setTimeout(()=>b.textContent=lbl, 1500);
+      };
+    });
+  });
+  const clr=body.querySelector('[data-clearsent]');
+  if(clr) clr.onclick=e=>{ e.preventDefault(); txt.sent={}; mailSave(); txtDraw(); };
+}
+/** Open Send mass email. From a Shifts week bar: `week` (its Sunday) and
+ *  `staffed`, which picks everyone staffed that week with an email. */
+function openMailDlg(opts){
+  const o=opts||{};
+  mailStash={mode:'mass', en:txt.en, es:txt.es, picked:txt.picked, sent:txt.sent};
+  let s=null;
+  try{ s=JSON.parse(localStorage.getItem(MAIL_KEY)||'null'); }catch(e){}
+  s=s && typeof s==='object' ? s : {};
+  mailStore={kind:s.kind, picked:Array.isArray(s.picked)?s.picked:[],
+    drafts:s.drafts && typeof s.drafts==='object' ? s.drafts : {},
+    sent:s.sent && typeof s.sent==='object' ? s.sent : {}};
+  txt.mode='mail'; txt.step=1; txtRange=null; mailSched=null;
+  txt.week=/^\d{4}-\d{2}-\d{2}$/.test(String(o.week||'')) ? weekOf(o.week)
+    : mailDefaultWeek([...new Set(buildShifts().filter(sh=>sh.days.some(x=>(staffing[x.id]||[]).length)).map(sh=>sh.date))], todayISO());
+  txt.picked=mailStore.picked.slice();
+  mailUseKind(o.week ? 'schedule' : (mailStore.kind||'schedule'));
+  if(o.staffed) txt.picked=mailEntries().list.filter(e=>mailEmail(e.p.email)).map(e=>e.p.id);
+  mailSave();
+  const go=d=>{ txt.step+=d; mailSched=null; document.getElementById('txtbody').scrollTop=0; txtDraw(); };
+  document.getElementById('txtback').onclick=()=>go(-1);
+  document.getElementById('txtnext').onclick=()=>go(1);
+  txtDraw();
+  document.getElementById('txtdlg').showModal();
+}
 
 let daysScrollKeep=null;
 function setView(v){
@@ -22224,7 +22659,7 @@ function rosterPrintCell(p, key){
       .filter(Boolean).join(', ');
     case 'legal': return p.legalName||'';
     case 'avail': { const n=(p.dates||[]).length; return n ? `${n} · ${fmtFreeDays(p.dates)}` : 'None marked'; }
-    case 'texted': return p.texts && p.texts[0] ? fmtTextDay(p.texts[0].at) : '';
+    case 'texted': { const t=(p.texts||[]).find(x=>!isEmailLog(x)); return t ? fmtTextDay(t.at) : ''; }
     case 'notes': return p.notes||'';
     case 'training': return personTrainingLabel(p) ? 'Yes' : '';
   }

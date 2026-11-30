@@ -40,7 +40,7 @@ const roster=[
   {id:'p7', name:'Gus Siete', phone:'7135550107', lang:'English'},
 ];
 """
-HELPERS = PRELUDE + fns("teamsForSeason", "txtTeamGroups", "txtAllGroups", "txtGroupState", "txtToggle")
+HELPERS = PRELUDE + fns("teamsForSeason", "txtTeamGroups", "txtAllGroups", "txtGroupState", "txtToggle", "txtReach")
 
 # One chip tap, the way txtWirePick does it.
 TAP = r"""
