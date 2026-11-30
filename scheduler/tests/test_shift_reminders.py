@@ -32,7 +32,7 @@ def const_block(name):
 
 
 REM = BOARD + "\n".join(const_block(n) for n in (
-    "TEXT_LOG_MAX", "REMINDER_LOG_MAX", "BRANCH_ADDR", "REM_DEFAULT", "DOW_ES", "TXT_FIELDS",
+    "TEXT_LOG_MAX", "REMINDER_LOG_MAX", "EMAIL_LOG_MAX", "BRANCH_ADDR", "REM_DEFAULT", "DOW_ES", "TXT_FIELDS",
 )) + """
 const ARRIVE_MIN = 8*60, DEPART_MIN = 8*60+30;
 let staffing = {}, roster = [], crewNames = {}, C = {};
@@ -40,7 +40,7 @@ const TAKEDOWN_CUTOFF = '2026-12-25';
 const crewName = d => crewNames[d.id] || '';
 const crewNameKey = d => d.id;
 """ + fns(
-    "isReminderText", "capTexts", "normTexts", "fmtReminderLog", "smsNumber", "fmtClock",
+    "isReminderText", "isEmailLog", "capTexts", "normTexts", "fmtReminderLog", "smsNumber", "fmtClock",
     "txtFill", "remMD", "remDateLabel", "remDaysAway", "remWhen", "remMeet", "remPeople",
     "remLead", "remVals", "remReason", "remSentFor", "remStatus", "withReminderLog",
     "withoutReminderLog", "remShiftInfos", "remRows", "shiftStart", "arriveFor", "jointShiftGroups",

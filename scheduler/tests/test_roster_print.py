@@ -14,7 +14,7 @@ pytestmark = pytest.mark.skipif(NODE is None, reason="node not installed")
 
 HELPERS = ["rosterPrintColumns", "rosterPrintPreset", "normRosterPrintOpts", "rosterPrintKey",
            "rosterPrintSort", "rosterPrintPeople", "rosterPrintCell", "rosterPrintLayout",
-           "rosterPrintDateLine", "rosterPrintBody", "rosterPrintCSS", "fmtFreeDays", "esc"]
+           "rosterPrintDateLine", "rosterPrintBody", "rosterPrintCSS", "fmtFreeDays", "esc", "isEmailLog"]
 
 PRELUDE = """
 const TITLES=['Lead','Lead Assist','Designer','General Installer'];
